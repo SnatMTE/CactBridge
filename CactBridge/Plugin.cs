@@ -84,6 +84,8 @@ public sealed class Plugin : IDalamudPlugin
     {
         // Load or create configuration from Dalamud's config storage
         Configuration = PluginInterface.GetPluginConfig() as Configuration ?? new Configuration();
+        if (Configuration.MigrateCalloutStyles())
+            Configuration.Save();
 
         // Cache the plugin directory for later use during deferred init
         _pluginDir = PluginInterface.AssemblyLocation.DirectoryName ?? string.Empty;

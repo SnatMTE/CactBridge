@@ -65,6 +65,15 @@ public class ConfigWindow : Window, IDisposable
 
     public void Dispose() { }
 
+    private static bool DrawCalloutStyle(string label, ref int style)
+    {
+        ImGui.SetNextItemWidth(180f);
+        var changed = ImGui.Combo(label, ref style, "Custom\0Toast\0Game Alert\0Gimmick Hint\0Battle Talk\0Off\0");
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("Off hides on-screen reminders for this level. Chat and TTS follow their own settings.");
+        return changed;
+    }
+
     // -----------------------------------------------------------------------
     // Lifecycle
     // -----------------------------------------------------------------------
@@ -112,36 +121,36 @@ public class ConfigWindow : Window, IDisposable
                     configuration.Save();
                 }
 
-                // ----------------------------------------------------------
-                // Overlay style: Custom or Toast
-                // ----------------------------------------------------------
-                var style = (int)configuration.AlertOverlayStyle;
-                ImGui.SetNextItemWidth(180f);
-                if (ImGui.Combo("Overlay style", ref style, "Custom\0Toast\0Game Alert\0Gimmick Hint\0Battle Talk\0"))
+                var infoStyle = (int)configuration.InfoStyle;
+                var alertStyle = (int)configuration.AlertStyle;
+                var alarmStyle = (int)configuration.AlarmStyle;
+                var stylesChanged = DrawCalloutStyle("Info display", ref infoStyle);
+                stylesChanged |= DrawCalloutStyle("Alert display", ref alertStyle);
+                stylesChanged |= DrawCalloutStyle("Alarm display", ref alarmStyle);
+                if (stylesChanged)
                 {
-                    configuration.AlertOverlayStyle = (OverlayStyle)style;
+                    configuration.InfoStyle = (OverlayStyle)infoStyle;
+                    configuration.AlertStyle = (OverlayStyle)alertStyle;
+                    configuration.AlarmStyle = (OverlayStyle)alarmStyle;
                     configuration.Save();
                 }
-                if (ImGui.IsItemHovered())
-                    ImGui.SetTooltip("Custom — renders alerts in the ImGui overlay with per-type colours and adjustable fonts\nToast — sends alerts as real FFXIV toasts via the game's native toast system\nGame Alert — displays alerts as red error toasts with timer bars (like duty warnings)\nGimmick Hint — displays alerts as native center-screen announcements with a countdown timer bar (like Limit Break)\nBattle Talk — displays alerts as native in-combat dialogue boxes with a speaker name and portrait (like NPC battle dialogue)");
 
-                ImGui.Spacing();
-
-                // ----------------------------------------------------------
-                // Callout duration override (applies to the timer-based
-                // styles: Gimmick Hint and Battle Talk)
-                // ----------------------------------------------------------
-                var calloutDuration = configuration.CalloutDurationOverride;
-                ImGui.SetNextItemWidth(120f);
-                if (ImGui.DragFloat("Callout duration (s)", ref calloutDuration, 0.5f, 0f, 60f, "%.0f"))
+                var usesGimmickHint = configuration.UsesCalloutStyle(OverlayStyle.GimmickHint);
+                var usesBattleTalk = configuration.UsesCalloutStyle(OverlayStyle.BattleTalk);
+                if (usesGimmickHint || usesBattleTalk)
                 {
-                    configuration.CalloutDurationOverride = Math.Clamp(calloutDuration, 0f, 60f);
-                    configuration.Save();
+                    var calloutDuration = configuration.CalloutDurationOverride;
+                    ImGui.SetNextItemWidth(120f);
+                    if (ImGui.DragFloat("Callout duration (s)", ref calloutDuration, 0.5f, 0f, 60f, "%.0f"))
+                    {
+                        configuration.CalloutDurationOverride = Math.Clamp(calloutDuration, 0f, 60f);
+                        configuration.Save();
+                    }
+                    ImGui.SameLine();
+                    ImGui.TextColored(new Vector4(0.55f, 0.55f, 0.55f, 1f), "(?)");
+                    if (ImGui.IsItemHovered())
+                        ImGui.SetTooltip("Sets the duration for Gimmick Hint and Battle Talk. Use 0 to take the duration from the trigger.");
                 }
-                ImGui.SameLine();
-                ImGui.TextColored(new Vector4(0.55f, 0.55f, 0.55f, 1f), "(?)");
-                if (ImGui.IsItemHovered())
-                    ImGui.SetTooltip("Forces Gimmick Hint and Battle Talk callouts to stay up for exactly this many seconds.\nSet to 0 to use each trigger's own duration instead.");
 
                 var useCactbotDurations = configuration.UseCactbotDurations;
                 if (ImGui.Checkbox("Use Cactbot's timer for each callout", ref useCactbotDurations))
@@ -203,7 +212,7 @@ public class ConfigWindow : Window, IDisposable
 
                 ImGui.Separator();
 
-                if (configuration.AlertOverlayStyle == OverlayStyle.Custom)
+                if (configuration.UsesCalloutStyle(OverlayStyle.Custom))
                 {
                 // ----------------------------------------------------------
                 // Move mode
@@ -343,14 +352,6 @@ public class ConfigWindow : Window, IDisposable
 
                 ImGui.Spacing();
                 }
-                else
-                {
-                    ImGui.Spacing();
-                    ImGui.TextColored(new Vector4(0.55f, 0.55f, 0.55f, 1f),
-                        "Toast mode is active \u2014 overlay display settings do not apply.");
-                    ImGui.Spacing();
-                }
-
                 ImGui.Separator();
 
                 // ----------------------------------------------------------
@@ -379,92 +380,12 @@ public class ConfigWindow : Window, IDisposable
 
                 ImGui.Separator();
 
-                // ----------------------------------------------------------
-                // Game Alert Notifications (native FFXIV error toasts)
-                // ----------------------------------------------------------
-                ImGui.TextColored(new Vector4(1.00f, 0.85f, 0.10f, 1f), "Game Alert Notifications");
-                ImGui.Spacing();
-
-                if (configuration.AlertOverlayStyle == OverlayStyle.GameAlert)
+                if (usesGimmickHint)
                 {
-                    ImGui.TextColored(new Vector4(0.55f, 0.55f, 0.55f, 1f),
-                        "Game Alert style is active \u2014 callouts appear as red error toasts with timer bars.");
-                    ImGui.Spacing();
-
-                    ImGui.Indent(16f);
-
-                    var gameAlertAlarm = configuration.GameAlertShowAlarm;
-                    if (ImGui.Checkbox("Show Alarm alerts", ref gameAlertAlarm))
-                    {
-                        configuration.GameAlertShowAlarm = gameAlertAlarm;
-                        configuration.Save();
-                    }
-
-                    var gameAlertAlert = configuration.GameAlertShowAlert;
-                    if (ImGui.Checkbox("Show Alert alerts", ref gameAlertAlert))
-                    {
-                        configuration.GameAlertShowAlert = gameAlertAlert;
-                        configuration.Save();
-                    }
-
-                    var gameAlertInfo = configuration.GameAlertShowInfo;
-                    if (ImGui.Checkbox("Show Info alerts", ref gameAlertInfo))
-                    {
-                        configuration.GameAlertShowInfo = gameAlertInfo;
-                        configuration.Save();
-                    }
-
-                    ImGui.Unindent(16f);
-                    ImGui.Spacing();
-                }
-                else
-                {
-                    ImGui.TextColored(new Vector4(0.55f, 0.55f, 0.55f, 1f),
-                        "Select \"Game Alert\" from the overlay style dropdown above to use red error toasts with timer bars.");
-                    ImGui.Spacing();
-                }
-
-                ImGui.Separator();
-
-                // ----------------------------------------------------------
-                // Gimmick Hint Notifications (native FFXIV center-screen
-                // gimmick hints with countdown timer bars)
-                // ----------------------------------------------------------
-                ImGui.TextColored(new Vector4(1.00f, 0.85f, 0.10f, 1f), "Gimmick Hint Notifications");
-                ImGui.Spacing();
-
-                if (configuration.AlertOverlayStyle == OverlayStyle.GimmickHint)
-                {
-                    ImGui.TextColored(new Vector4(0.55f, 0.55f, 0.55f, 1f),
-                        "Gimmick Hint style is active \u2014 callouts appear as native center-screen announcements with a countdown timer bar.");
-                    ImGui.Spacing();
-
-                    ImGui.Indent(16f);
-
-                    var gimmickHintAlarm = configuration.GimmickHintShowAlarm;
-                    if (ImGui.Checkbox("Show Alarm alerts", ref gimmickHintAlarm))
-                    {
-                        configuration.GimmickHintShowAlarm = gimmickHintAlarm;
-                        configuration.Save();
-                    }
-
-                    var gimmickHintAlert = configuration.GimmickHintShowAlert;
-                    if (ImGui.Checkbox("Show Alert alerts", ref gimmickHintAlert))
-                    {
-                        configuration.GimmickHintShowAlert = gimmickHintAlert;
-                        configuration.Save();
-                    }
-
-                    var gimmickHintInfo = configuration.GimmickHintShowInfo;
-                    if (ImGui.Checkbox("Show Info alerts", ref gimmickHintInfo))
-                    {
-                        configuration.GimmickHintShowInfo = gimmickHintInfo;
-                        configuration.Save();
-                    }
-
+                    ImGui.TextColored(new Vector4(1f, 0.85f, 0.1f, 1f), "Gimmick Hint");
                     var fallbackDuration = configuration.GimmickHintFallbackDuration;
                     ImGui.SetNextItemWidth(120f);
-                    if (ImGui.DragFloat("Fallback timer (s)", ref fallbackDuration, 0.5f, 1f, 60f, "%.0f"))
+                    if (ImGui.DragFloat("Fallback timer (s)##GimmickHint", ref fallbackDuration, 0.5f, 1f, 60f, "%.0f"))
                     {
                         configuration.GimmickHintFallbackDuration = Math.Clamp(fallbackDuration, 1f, 60f);
                         configuration.Save();
@@ -473,58 +394,15 @@ public class ConfigWindow : Window, IDisposable
                     ImGui.TextColored(new Vector4(0.55f, 0.55f, 0.55f, 1f), "(?)");
                     if (ImGui.IsItemHovered())
                         ImGui.SetTooltip("How long the gimmick hint stays on screen (with its countdown timer) when the trigger doesn't provide its own duration.");
-
-                    ImGui.Unindent(16f);
-                    ImGui.Spacing();
-                }
-                else
-                {
-                    ImGui.TextColored(new Vector4(0.55f, 0.55f, 0.55f, 1f),
-                        "Select \"Gimmick Hint\" from the overlay style dropdown above to use native center-screen announcements with a countdown timer bar.");
-                    ImGui.Spacing();
+                    ImGui.Separator();
                 }
 
-                ImGui.Separator();
-
-                // ----------------------------------------------------------
-                // Battle Talk Notifications (native FFXIV in-combat dialogue
-                // boxes with a speaker name)
-                // ----------------------------------------------------------
-                ImGui.TextColored(new Vector4(1.00f, 0.85f, 0.10f, 1f), "Battle Talk Notifications");
-                ImGui.Spacing();
-
-                if (configuration.AlertOverlayStyle == OverlayStyle.BattleTalk)
+                if (usesBattleTalk)
                 {
-                    ImGui.TextColored(new Vector4(0.55f, 0.55f, 0.55f, 1f),
-                        "Battle Talk style is active \u2014 callouts appear as native in-combat dialogue boxes with a speaker name.");
-                    ImGui.Spacing();
-
-                    ImGui.Indent(16f);
-
-                    var battleTalkAlarm = configuration.BattleTalkShowAlarm;
-                    if (ImGui.Checkbox("Show Alarm alerts", ref battleTalkAlarm))
-                    {
-                        configuration.BattleTalkShowAlarm = battleTalkAlarm;
-                        configuration.Save();
-                    }
-
-                    var battleTalkAlert = configuration.BattleTalkShowAlert;
-                    if (ImGui.Checkbox("Show Alert alerts", ref battleTalkAlert))
-                    {
-                        configuration.BattleTalkShowAlert = battleTalkAlert;
-                        configuration.Save();
-                    }
-
-                    var battleTalkInfo = configuration.BattleTalkShowInfo;
-                    if (ImGui.Checkbox("Show Info alerts", ref battleTalkInfo))
-                    {
-                        configuration.BattleTalkShowInfo = battleTalkInfo;
-                        configuration.Save();
-                    }
-
+                    ImGui.TextColored(new Vector4(1f, 0.85f, 0.1f, 1f), "Battle Talk");
                     var battleTalkFallbackDuration = configuration.BattleTalkFallbackDuration;
                     ImGui.SetNextItemWidth(120f);
-                    if (ImGui.DragFloat("Fallback timer (s)", ref battleTalkFallbackDuration, 0.5f, 1f, 60f, "%.0f"))
+                    if (ImGui.DragFloat("Fallback timer (s)##BattleTalk", ref battleTalkFallbackDuration, 0.5f, 1f, 60f, "%.0f"))
                     {
                         configuration.BattleTalkFallbackDuration = Math.Clamp(battleTalkFallbackDuration, 1f, 60f);
                         configuration.Save();
@@ -557,18 +435,8 @@ public class ConfigWindow : Window, IDisposable
                     }
                     if (ImGui.IsItemHovered())
                         ImGui.SetTooltip("The background style of the battle dialogue box. Default white matches NPC dialogue; Dark matches the deep dungeon look.");
-
-                    ImGui.Unindent(16f);
-                    ImGui.Spacing();
+                    ImGui.Separator();
                 }
-                else
-                {
-                    ImGui.TextColored(new Vector4(0.55f, 0.55f, 0.55f, 1f),
-                        "Select \"Battle Talk\" from the overlay style dropdown above to use native in-combat dialogue boxes with a speaker name.");
-                    ImGui.Spacing();
-                }
-
-                ImGui.Separator();
 
                 // ----------------------------------------------------------
                 // Text-to-Speech (TTS)

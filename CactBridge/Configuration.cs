@@ -1,6 +1,7 @@
 ﻿using Dalamud.Configuration;
 using System;
 using System.Numerics;
+using CactBridge.Models;
 
 namespace CactBridge;
 
@@ -35,6 +36,7 @@ public enum OverlayStyle
     GameAlert = 2,
     GimmickHint = 3,
     BattleTalk = 4,
+    Off = 5,
 }
 
 [Serializable]
@@ -95,7 +97,11 @@ public class Configuration : IPluginConfiguration
     // Overlay style
     // -----------------------------------------------------------------------
 
-    /// <summary>How alerts are visually rendered: Custom (current) or Toast (game-style).</summary>
+    public OverlayStyle InfoStyle { get; set; } = OverlayStyle.Toast;
+    public OverlayStyle AlertStyle { get; set; } = OverlayStyle.Toast;
+    public OverlayStyle AlarmStyle { get; set; } = OverlayStyle.Toast;
+
+    /// <summary>Global style stored by configuration version 0.</summary>
     public OverlayStyle AlertOverlayStyle { get; set; } = OverlayStyle.Toast;
 
     /// <summary>
@@ -335,4 +341,34 @@ public class Configuration : IPluginConfiguration
     // -----------------------------------------------------------------------
 
     public void Save() => Plugin.PluginInterface.SavePluginConfig(this);
+
+    internal bool MigrateCalloutStyles()
+    {
+        if (Version >= 1)
+            return false;
+
+        var enabled = AlertOverlayStyle switch
+        {
+            OverlayStyle.GameAlert => (Info: GameAlertShowInfo, Alert: GameAlertShowAlert, Alarm: GameAlertShowAlarm),
+            OverlayStyle.GimmickHint => (Info: GimmickHintShowInfo, Alert: GimmickHintShowAlert, Alarm: GimmickHintShowAlarm),
+            OverlayStyle.BattleTalk => (Info: BattleTalkShowInfo, Alert: BattleTalkShowAlert, Alarm: BattleTalkShowAlarm),
+            _ => (Info: true, Alert: true, Alarm: true),
+        };
+
+        InfoStyle = enabled.Info ? AlertOverlayStyle : OverlayStyle.Off;
+        AlertStyle = enabled.Alert ? AlertOverlayStyle : OverlayStyle.Off;
+        AlarmStyle = enabled.Alarm ? AlertOverlayStyle : OverlayStyle.Off;
+        Version = 1;
+        return true;
+    }
+
+    internal OverlayStyle GetCalloutStyle(AlertType type) => type switch
+    {
+        AlertType.Alert => AlertStyle,
+        AlertType.Alarm => AlarmStyle,
+        _ => InfoStyle,
+    };
+
+    internal bool UsesCalloutStyle(OverlayStyle style) =>
+        InfoStyle == style || AlertStyle == style || AlarmStyle == style;
 }

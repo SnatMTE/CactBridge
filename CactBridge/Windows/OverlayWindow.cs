@@ -88,6 +88,9 @@ public class OverlayWindow : Window, IDisposable
     {
         var cfg = plugin.Configuration;
         IsOpen = cfg.EnableCactbotOverlay;
+        var usesCustom = cfg.UsesCalloutStyle(OverlayStyle.Custom);
+        if (!usesCustom)
+            positionInitialised = false;
 
         // Rebuild font handles when the user changes font scale or preset
         // in the config window, since the cached handles embed the scale.
@@ -102,7 +105,7 @@ public class OverlayWindow : Window, IDisposable
         // Combined with NoSavedSettings, ImGuiCond.Always fires on every new
         // ImGui window lifetime - which is exactly what we want after
         // OnClose() resets positionInitialised.
-        if (!positionInitialised)
+        if (usesCustom && !positionInitialised)
         {
             if (MathF.Abs(cfg.OverlayX - 100f) < 0.5f && MathF.Abs(cfg.OverlayY - 100f) < 0.5f)
             {
@@ -122,15 +125,16 @@ public class OverlayWindow : Window, IDisposable
         ImGui.SetNextWindowSize(new Vector2(cfg.OverlayWidth, cfg.OverlayHeight), ImGuiCond.Always);
 
         // Keep the overlay plain while optionally showing a subtle drag surface.
-        ImGui.SetNextWindowBgAlpha(moveMode ? 0.15f : 0.00f);
+        var canMove = usesCustom && moveMode;
+        ImGui.SetNextWindowBgAlpha(canMove ? 0.15f : 0.00f);
 
         // Move mode can be toggled with /cactbridge. When off, keep it fixed and click-through.
-        if (!moveMode || cfg.LockOverlayPosition)
+        if (!canMove || cfg.LockOverlayPosition)
             Flags |= ImGuiWindowFlags.NoMove;
         else
             Flags &= ~ImGuiWindowFlags.NoMove;
 
-        if (moveMode)
+        if (canMove)
             Flags &= ~ImGuiWindowFlags.NoInputs;
         else
             Flags |= ImGuiWindowFlags.NoInputs;
@@ -169,20 +173,16 @@ public class OverlayWindow : Window, IDisposable
     public override void Draw()
     {
         var cfg = plugin.Configuration;
-        using var fontPush = PushConfiguredAlertFont(cfg.AlertFontPreset, cfg.AlertFontScale);
-        var showPreview = plugin.IsConfigUiOpen;
+        if (!cfg.UsesCalloutStyle(OverlayStyle.Custom))
+            return;
 
-        // ------------------------------------------------------------------
-        // Collect active alerts (thread-safe; expired entries are pruned)
-        // ------------------------------------------------------------------
+        using var fontPush = PushConfiguredAlertFont(cfg.AlertFontPreset, cfg.AlertFontScale);
+        var alerts = plugin.IsConfigUiOpen ? GetPreviewAlerts() : wsService.GetActiveAlerts(cfg.MaxVisibleAlerts);
         frameAlerts.Clear();
-        if (showPreview)
+        foreach (var alert in alerts)
         {
-            frameAlerts.AddRange(GetPreviewAlerts());
-        }
-        else
-        {
-            frameAlerts.AddRange(wsService.GetActiveAlerts(cfg.MaxVisibleAlerts));
+            if (cfg.GetCalloutStyle(alert.Type) == OverlayStyle.Custom)
+                frameAlerts.Add(alert);
         }
 
         // ------------------------------------------------------------------
@@ -416,12 +416,21 @@ public class OverlayWindow : Window, IDisposable
         yield return new CactbotAlert
         {
             Text = "Preview: Stack for raidwide!",
+            Type = AlertType.Alert,
             Duration = 9999f,
         };
 
         yield return new CactbotAlert
         {
             Text = "Preview: Move to safe spot.",
+            Type = AlertType.Info,
+            Duration = 9999f,
+        };
+
+        yield return new CactbotAlert
+        {
+            Text = "Preview: Dodge immediately!",
+            Type = AlertType.Alarm,
             Duration = 9999f,
         };
     }
