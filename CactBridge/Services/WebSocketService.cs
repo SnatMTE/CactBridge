@@ -1297,57 +1297,18 @@ public sealed class WebSocketService : IDisposable
 
     private void EnqueueAlert(CactbotAlert alert)
     {
-        // Route based on overlay style
-        switch (config.AlertOverlayStyle)
+        switch (config.GetCalloutStyle(alert.Type))
         {
             case OverlayStyle.GameAlert:
-                // Display as native FFXIV error toasts (red alerts with timer bars).
-                // Respect the per-type filter toggles so users can choose which
-                // severity levels trigger game alerts.
-                bool shouldShowGameAlert = alert.Type switch
-                {
-                    AlertType.Alarm => config.GameAlertShowAlarm,
-                    AlertType.Alert => config.GameAlertShowAlert,
-                    AlertType.Info => config.GameAlertShowInfo,
-                    _ => false
-                };
-
-                if (shouldShowGameAlert)
-                    gameAlertQueue.Enqueue((alert.Text, alert.Type));
+                gameAlertQueue.Enqueue((alert.Text, alert.Type));
                 break;
 
             case OverlayStyle.GimmickHint:
-                // Display as native FFXIV center-screen gimmick hints with a
-                // countdown timer bar (the game's "tells you what's going on"
-                // announcements, e.g. Limit Break). Respect the per-type filter
-                // toggles so users can choose which severity levels trigger them.
-                bool shouldShowGimmickHint = alert.Type switch
-                {
-                    AlertType.Alarm => config.GimmickHintShowAlarm,
-                    AlertType.Alert => config.GimmickHintShowAlert,
-                    AlertType.Info => config.GimmickHintShowInfo,
-                    _ => false
-                };
-
-                if (shouldShowGimmickHint)
-                    gimmickHintQueue.Enqueue((alert.Text, alert.Type, EffectiveDuration(alert.Duration)));
+                gimmickHintQueue.Enqueue((alert.Text, alert.Type, EffectiveDuration(alert.Duration)));
                 break;
 
             case OverlayStyle.BattleTalk:
-                // Display as native FFXIV in-combat "Battle Talk" dialogue
-                // boxes (speaker name plate + portrait icon). Respect the
-                // per-type filter toggles so users can choose which severity
-                // levels trigger them.
-                bool shouldShowBattleTalk = alert.Type switch
-                {
-                    AlertType.Alarm => config.BattleTalkShowAlarm,
-                    AlertType.Alert => config.BattleTalkShowAlert,
-                    AlertType.Info => config.BattleTalkShowInfo,
-                    _ => false
-                };
-
-                if (shouldShowBattleTalk)
-                    battleTalkQueue.Enqueue((alert.Text, alert.Type, EffectiveDuration(alert.Duration)));
+                battleTalkQueue.Enqueue((alert.Text, alert.Type, EffectiveDuration(alert.Duration)));
                 break;
 
             case OverlayStyle.Toast:
@@ -1356,7 +1317,7 @@ public sealed class WebSocketService : IDisposable
                 toastQueue.Enqueue(alert.Text);
                 break;
 
-            default: // Custom
+            case OverlayStyle.Custom:
                 lock (alertLock)
                 {
                     alerts.Add(alert);
